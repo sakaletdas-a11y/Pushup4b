@@ -2,31 +2,30 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bitume</title>
 <style>
-body{font-family:sans-serif;background:#17181b;color:#fff;text-align:center;margin:12px}
-input,button{font-size:18px;padding:12px;border-radius:30px;border:0;margin:4px}
-button{background:#ffd000;font-weight:bold}
+body{font-family:system-ui,sans-serif;background:#17181b;color:#fff;text-align:center;margin:0 auto;padding:16px;max-width:500px}
+h1{font-size:72px;font-style:italic;margin:8px 0;text-align:left}
+button{display:block;width:100%;border:0;border-radius:6px 28px;padding:20px;margin:12px 0;font-size:26px;font-weight:800;color:#17181b;background:#ffd000}
+#duel{background:#ff6a4d}#royale{background:#5ee0d0}#join,#start{font-size:20px;background:#fff}
+input{width:100%;box-sizing:border-box;border:0;border-radius:30px;padding:14px;font-size:20px;text-align:center}
 #video{position:absolute;width:1px;opacity:0}
 #screen{width:100%;max-height:55vh;object-fit:contain;transform:scaleX(-1)}
-#num{font-size:90px;color:#ffd000}#msg{font-size:28px}#err{color:#ff6a4d}
+#num{font-size:110px;font-weight:800;color:#ffd000}#msg{font-size:32px}#err{color:#ff6a4d}
 </style>
 <p id="err"></p>
-<script>
-onerror=(m,s,l)=>document.getElementById('err').textContent='Erreur ligne '+l+' : '+m;
-onunhandledrejection=e=>document.getElementById('err').textContent='Erreur : '+(e.reason.message||e.reason);
-</script>
 <h1>BITUME</h1><h2 id="rec"></h2>
-<button id="solo">Combien de pompes ?</button><br>
-<button id="duel">Créer un duel</button><button id="royale">Créer une battle royale</button><br>
-<input id="code" placeholder="Code" size="6"><button id="join">Rejoindre</button>
+<button id="solo">Combien de pompes tu sais faire ?</button>
+<button id="duel">Créer un duel</button><button id="royale">Créer une battle royale</button>
+<input id="code" placeholder="Code d’un ami" maxlength="4"><button id="join">Rejoindre</button>
 <p id="info"></p><button id="start" hidden>Lancer la partie</button>
-<p id="msg"></p><video id="video" playsinline muted></video><canvas id="screen"></canvas>
-<div id="num">0</div><div id="board"></div>
+<p id="msg"></p><video id="video" playsinline muted></video><canvas id="screen" width="300" height="10"></canvas>
+<div id="num">0</div><p id="arm"></p><p id="board"></p>
 <details><summary>Programme sans matériel</summary>
 <p>Jour 1 : pompes 4×10, gainage 3×30 s<br>Jour 2 : squats 4×15, fentes 3×10<br>Jour 3 : burpees 4×8, superman 3×12</p></details>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 const el=id=>document.getElementById(id);
+onunhandledrejection=e=>el('err').textContent='Erreur : '+(e.reason.message||e.reason);
 let count=0,low=false,go=0,end=0,arm=0,loading,running=false;
 let peer,links=[],players={},began=0,cuts=0;
 const best=()=>Number(localStorage.getItem('record'))||0;
@@ -38,17 +37,19 @@ function result(res){
   c.width=v.videoWidth;c.height=v.videoHeight;
   c.getContext('2d').drawImage(res.image,0,0,c.width,c.height);
   const L=res.poseLandmarks,now=Date.now();
-  if(!L||now<go||now>end)return;
+  if(!L){el('arm').textContent='Je ne te vois pas';return}
   const d=(a,b)=>Math.hypot((L[a].x-L[b].x)*v.videoWidth,(L[a].y-L[b].y)*v.videoHeight);
   let sum=0,k=0;
   for(const s of [0,1]){
     if([11,13,15].some(i=>L[i+s].visibility<.3))continue;
     arm=Math.max(arm*.999,d(11+s,13+s)+d(13+s,15+s));sum+=d(11+s,15+s);k++;
   }
-  if(!k)return;
+  if(!k){el('arm').textContent='Je ne vois pas tes bras';return}
   const h=sum/k/arm;
-  if(h<.65)low=true;
-  else if(h>.82&&low){low=false;show(count+1)}
+  el('arm').textContent='Bras : '+Math.round(h*100)+' %';
+  if(now<go||now>end)return;
+  if(h<.72)low=true;
+  else if(h>.85&&low){low=false;show(count+1)}
 }
 function camera(){
   if(loading)return loading;
@@ -66,7 +67,7 @@ function camera(){
 }
 async function run(){
   if(running)return;running=true;show(0);
-  await camera();
+  await camera();el('screen').scrollIntoView();
   low=false;go=Date.now()+5000;end=go+60000;
   const timer=setInterval(()=>{
     const now=Date.now();
@@ -122,4 +123,4 @@ el('start').onclick=()=>{
   Object.values(players).forEach(p=>p.out=false);
   links.forEach(l=>l.send({go:1}));run();
 };
-</script>
+  </script>
