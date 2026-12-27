@@ -4,7 +4,9 @@
 <style>
 body{font-family:sans-serif;background:#17181b;color:#fff;text-align:center;margin:12px}
 input,button{font-size:18px;padding:12px;border-radius:30px;border:0;margin:4px}
-button{background:#ffd000;font-weight:bold}video{width:100%;max-height:50vh}
+button{background:#ffd000;font-weight:bold}
+#video{position:absolute;width:1px;opacity:0}
+#screen{width:100%;max-height:55vh;object-fit:contain;transform:scaleX(-1)}
 #num{font-size:90px;color:#ffd000}#msg{font-size:28px}#err{color:#ff6a4d}
 </style>
 <p id="err"></p>
@@ -17,8 +19,8 @@ onunhandledrejection=e=>document.getElementById('err').textContent='Erreur : '+(
 <button id="duel">Créer un duel</button><button id="royale">Créer une battle royale</button><br>
 <input id="code" placeholder="Code" size="6"><button id="join">Rejoindre</button>
 <p id="info"></p><button id="start" hidden>Lancer la partie</button>
-<p id="msg"></p><video id="video" playsinline muted></video><div id="num">0</div>
-<div id="board"></div>
+<p id="msg"></p><video id="video" playsinline muted></video><canvas id="screen"></canvas>
+<div id="num">0</div><div id="board"></div>
 <details><summary>Programme sans matériel</summary>
 <p>Jour 1 : pompes 4×10, gainage 3×30 s<br>Jour 2 : squats 4×15, fentes 3×10<br>Jour 3 : burpees 4×8, superman 3×12</p></details>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js"></script>
@@ -32,7 +34,10 @@ const record=()=>el('rec').textContent='Ton record : '+best();
 const show=x=>{count=x;el('num').textContent=x};
 record();
 function result(res){
-  const L=res.poseLandmarks,now=Date.now(),v=el('video');
+  const v=el('video'),c=el('screen');
+  c.width=v.videoWidth;c.height=v.videoHeight;
+  c.getContext('2d').drawImage(res.image,0,0,c.width,c.height);
+  const L=res.poseLandmarks,now=Date.now();
   if(!L||now<go||now>end)return;
   const d=(a,b)=>Math.hypot((L[a].x-L[b].x)*v.videoWidth,(L[a].y-L[b].y)*v.videoHeight);
   let sum=0,k=0;
@@ -117,4 +122,4 @@ el('start').onclick=()=>{
   Object.values(players).forEach(p=>p.out=false);
   links.forEach(l=>l.send({go:1}));run();
 };
-  </script>
+</script>
