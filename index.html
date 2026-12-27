@@ -6,13 +6,15 @@ body{font-family:system-ui,sans-serif;background:#17181b;color:#fff;text-align:c
 h1{font-size:72px;font-style:italic;margin:8px 0;text-align:left}
 button{display:block;width:100%;border:0;border-radius:6px 28px;padding:20px;margin:12px 0;font-size:26px;font-weight:800;color:#17181b;background:#ffd000}
 #duel{background:#ff6a4d}#royale{background:#5ee0d0}#join,#start{font-size:20px;background:#fff}
-input{width:100%;box-sizing:border-box;border:0;border-radius:30px;padding:14px;font-size:20px;text-align:center}
+input{width:100%;box-sizing:border-box;border:0;border-radius:30px;padding:14px;margin:4px 0;font-size:20px;text-align:center}
 #video{position:absolute;width:1px;opacity:0}
 #screen{width:100%;max-height:55vh;object-fit:contain;transform:scaleX(-1)}
 #num{font-size:110px;font-weight:800;color:#ffd000}#msg{font-size:32px}#err{color:#ff6a4d}
 </style>
 <p id="err"></p>
 <h1>BITUME</h1><h2 id="rec"></h2>
+<input id="pseudo" placeholder="Ton pseudo" maxlength="14">
+<p id="notice" hidden>Ton pseudo, l’heure et tes pompes sont enregistrés par l’administrateur.</p>
 <button id="solo">Combien de pompes tu sais faire ?</button>
 <button id="duel">Créer un duel</button><button id="royale">Créer une battle royale</button>
 <input id="code" placeholder="Code d’un ami" maxlength="4"><button id="join">Rejoindre</button>
@@ -24,10 +26,14 @@ input{width:100%;box-sizing:border-box;border:0;border-radius:30px;padding:14px;
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
+const SHEET='';
 const el=id=>document.getElementById(id);
 onunhandledrejection=e=>el('err').textContent='Erreur : '+(e.reason.message||e.reason);
-let count=0,low=false,go=0,end=0,arm=0,loading,running=false;
+el('notice').hidden=!SHEET;
+let count=0,low=false,go=0,end=0,loading,running=false;
+let ref=null,top0=0,since=0;
 let peer,links=[],players={},began=0,cuts=0;
+const name=()=>el('pseudo').value.trim()||'Anonyme';
 const best=()=>Number(localStorage.getItem('record'))||0;
 const record=()=>el('rec').textContent='Ton record : '+best();
 const show=x=>{count=x;el('num').textContent=x};
@@ -37,19 +43,21 @@ function result(res){
   c.width=v.videoWidth;c.height=v.videoHeight;
   c.getContext('2d').drawImage(res.image,0,0,c.width,c.height);
   const L=res.poseLandmarks,now=Date.now();
-  if(!L){el('arm').textContent='Je ne te vois pas';return}
-  const d=(a,b)=>Math.hypot((L[a].x-L[b].x)*v.videoWidth,(L[a].y-L[b].y)*v.videoHeight);
-  let sum=0,k=0;
-  for(const s of [0,1]){
-    if([11,13,15].some(i=>L[i+s].visibility<.3))continue;
-    arm=Math.max(arm*.999,d(11+s,13+s)+d(13+s,15+s));sum+=d(11+s,15+s);k++;
-  }
-  if(!k){el('arm').textContent='Je ne vois pas tes bras';return}
-  const h=sum/k/arm;
-  el('arm').textContent='Bras : '+Math.round(h*100)+' %';
+  const reset=t=>{low=false;ref=null;top0=0;el('arm').textContent=t};
+  if(!L||[11,12,15,16].some(i=>L[i].visibility<.4))return reset('Montre tes épaules et tes mains');
+  const p=i=>({x:L[i].x*c.width,y:L[i].y*c.height});
+  const a=p(11),b=p(12),l=p(15),r=p(16),w=Math.hypot(a.x-b.x,a.y-b.y);
+  const hand={x:(l.x+r.x)/2,y:(l.y+r.y)/2},h=(hand.y-(a.y+b.y)/2)/w;
+  if(!ref)ref=hand;
+  if(Math.hypot(hand.x-ref.x,hand.y-ref.y)>w*.4)return reset('Garde les mains au sol');
+  ref={x:ref.x*.9+hand.x*.1,y:ref.y*.9+hand.y*.1};
+  top0=Math.max(h,top0*.999);
+  if(top0<.5){el('arm').textContent='Bras tendus, face au téléphone';return}
+  const q=h/top0;
+  el('arm').textContent='Hauteur : '+Math.round(q*100)+' %';
   if(now<go||now>end)return;
-  if(h<.72)low=true;
-  else if(h>.85&&low){low=false;show(count+1)}
+  if(q<.72&&!low){low=true;since=now}
+  else if(q>.86&&low&&now-since>250){low=false;show(count+1)}
 }
 function camera(){
   if(loading)return loading;
@@ -76,6 +84,7 @@ async function run(){
     else{
       clearInterval(timer);running=false;el('msg').textContent='Terminé : '+count;
       localStorage.setItem('record',Math.max(best(),count));record();
+      if(SHEET)fetch(SHEET,{method:'POST',mode:'no-cors',body:JSON.stringify({p:name(),n:count})});
     }
   },200);
 }
@@ -90,11 +99,11 @@ function host(royale){
   peer.on('open',()=>{el('info').textContent='Code : '+code;el('start').hidden=false});
   peer.on('connection',link=>{
     if(!royale&&links.length)return;
-    links.push(link);const id='Joueur '+(links.length+1);
-    link.on('data',n=>players[id]={id,n,out:players[id]?.out||false});
+    links.push(link);const key=link.peer,num=links.length+1;
+    link.on('data',d=>players[key]={id:d.name||'Joueur '+num,n:d.n,out:players[key]?.out||false});
   });
   setInterval(()=>{
-    players.host={id:'Créateur',n:count,out:players.host?.out||false};
+    players.host={id:name(),n:count,out:players.host?.out||false};
     const list=Object.values(players),alive=list.filter(p=>!p.out);
     if(royale&&began&&cuts<3&&Date.now()-began>[20,35,50][cuts]*1000){
       cuts++;const min=Math.min(...alive.map(p=>p.n)),last=alive.filter(p=>p.n===min);
@@ -113,7 +122,7 @@ el('join').onclick=()=>{
   peer.on('error',()=>el('info').textContent='Code introuvable, recharge la page');
   peer.on('open',()=>{
     const link=peer.connect('bitume-'+code);
-    link.on('open',()=>{el('info').textContent='Connecté, attends le départ';setInterval(()=>link.send(count),500)});
+    link.on('open',()=>{el('info').textContent='Connecté, attends le départ';setInterval(()=>link.send({name:name(),n:count}),500)});
     link.on('data',d=>d.go?run():draw(d.list));
   });
 };
@@ -123,4 +132,4 @@ el('start').onclick=()=>{
   Object.values(players).forEach(p=>p.out=false);
   links.forEach(l=>l.send({go:1}));run();
 };
-  </script>
+</script>
