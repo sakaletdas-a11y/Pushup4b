@@ -8,7 +8,7 @@ button{display:block;width:100%;border:0;border-radius:6px 28px;padding:20px;mar
 #duel{background:#ff6a4d}#royale{background:#5ee0d0}#join,#start{font-size:20px;background:#fff}
 input{width:100%;box-sizing:border-box;border:0;border-radius:30px;padding:14px;margin:4px 0;font-size:20px;text-align:center}
 #video{position:absolute;width:1px;opacity:0}
-#screen{width:100%;max-height:55vh;object-fit:contain;transform:scaleX(-1)}
+#screen{width:100%;max-height:50vh;object-fit:contain;transform:scaleX(-1)}
 #num{font-size:110px;font-weight:800;color:#ffd000}#msg{font-size:32px}#err{color:#ff6a4d}
 </style>
 <p id="err"></p>
@@ -30,34 +30,35 @@ const SHEET='';
 const el=id=>document.getElementById(id);
 onunhandledrejection=e=>el('err').textContent='Erreur : '+(e.reason.message||e.reason);
 el('notice').hidden=!SHEET;
-let count=0,low=false,go=0,end=0,loading,running=false;
-let ref=null,top0=0,since=0;
+let count=0,low=false,go=0,end=0,since=0,loading,running=false;
 let peer,links=[],players={},began=0,cuts=0;
 const name=()=>el('pseudo').value.trim()||'Anonyme';
 const best=()=>Number(localStorage.getItem('record'))||0;
 const record=()=>el('rec').textContent='Ton record : '+best();
 const show=x=>{count=x;el('num').textContent=x};
 record();
+function angle(a,b,c){
+  const u=[a.x-b.x,a.y-b.y,a.z-b.z],v=[c.x-b.x,c.y-b.y,c.z-b.z];
+  const dot=u[0]*v[0]+u[1]*v[1]+u[2]*v[2];
+  return Math.acos(Math.max(-1,Math.min(1,dot/(Math.hypot(...u)*Math.hypot(...v)))))*180/Math.PI;
+}
 function result(res){
   const v=el('video'),c=el('screen');
   c.width=v.videoWidth;c.height=v.videoHeight;
   c.getContext('2d').drawImage(res.image,0,0,c.width,c.height);
-  const L=res.poseLandmarks,now=Date.now();
-  const reset=t=>{low=false;ref=null;top0=0;el('arm').textContent=t};
-  if(!L||[11,12,15,16].some(i=>L[i].visibility<.4))return reset('Montre tes épaules et tes mains');
-  const p=i=>({x:L[i].x*c.width,y:L[i].y*c.height});
-  const a=p(11),b=p(12),l=p(15),r=p(16),w=Math.hypot(a.x-b.x,a.y-b.y);
-  const hand={x:(l.x+r.x)/2,y:(l.y+r.y)/2},h=(hand.y-(a.y+b.y)/2)/w;
-  if(!ref)ref=hand;
-  if(Math.hypot(hand.x-ref.x,hand.y-ref.y)>w*.4)return reset('Garde les mains au sol');
-  ref={x:ref.x*.9+hand.x*.1,y:ref.y*.9+hand.y*.1};
-  top0=Math.max(h,top0*.999);
-  if(top0<.5){el('arm').textContent='Bras tendus, face au téléphone';return}
-  const q=h/top0;
-  el('arm').textContent='Hauteur : '+Math.round(q*100)+' %';
+  const L=res.poseLandmarks,W=res.poseWorldLandmarks,now=Date.now();
+  if(!L||!W){el('arm').textContent='Je ne te vois pas';return}
+  const seen=s=>Math.min(L[11+s].visibility,L[13+s].visibility,L[15+s].visibility);
+  const sides=[0,1].filter(s=>seen(s)>.4);
+  if(!sides.length){el('arm').textContent='Montre au moins un bras entier';return}
+  const avg=f=>sides.reduce((t,s)=>t+f(s),0)/sides.length;
+  const elbow=avg(s=>angle(W[11+s],W[13+s],W[15+s]));
+  const torso=avg(s=>angle(W[23+s],W[11+s],W[15+s]));
+  if(torso<35){low=false;el('arm').textContent='Mets-toi en position de pompe';return}
+  el('arm').textContent='Coude : '+Math.round(elbow)+'°';
   if(now<go||now>end)return;
-  if(q<.72&&!low){low=true;since=now}
-  else if(q>.86&&low&&now-since>250){low=false;show(count+1)}
+  if(elbow<105&&!low){low=true;since=now}
+  else if(elbow>145&&low&&now-since>200){low=false;show(count+1)}
 }
 function camera(){
   if(loading)return loading;
@@ -67,7 +68,7 @@ function camera(){
     v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});
     await v.play();
     const pose=new Pose({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/'+f});
-    pose.setOptions({modelComplexity:0});pose.onResults(result);await pose.initialize();
+    pose.setOptions({modelComplexity:1,smoothLandmarks:true});pose.onResults(result);await pose.initialize();
     const loop=async()=>{await pose.send({image:v});requestAnimationFrame(loop)};
     loop();el('msg').textContent='Prêt';
   })();
@@ -127,7 +128,7 @@ el('join').onclick=()=>{
   });
 };
 el('start').onclick=()=>{
-  if(!links.length){el('info').textContent+=' (attends un joueur)';return}
+  if(!links.length){el('msg').textContent='Attends un joueur';return}
   began=Date.now();cuts=0;
   Object.values(players).forEach(p=>p.out=false);
   links.forEach(l=>l.send({go:1}));run();
