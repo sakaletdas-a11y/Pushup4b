@@ -1,142 +1,120 @@
-<!doctype html>
-<html lang="fr">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Bitume — street workout</title>
-  <meta name="claude:search" content="Application de street workout sans matériel : programme d’entraînement, compteur de pompes par caméra avec détection de posture, duel d’une minute et battle royale en direct.">
-  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
-  <style>
-    :root{--bg:#f3f2ee;--card:#fff;--ink:#17181b;--soft:#66676e;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-    @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#17181b;--card:#24262b;--ink:#f6f5f1;--soft:#a9aab2;color-scheme:dark}}
-    :root[data-theme=dark]{--bg:#17181b;--card:#24262b;--ink:#f6f5f1;--soft:#a9aab2;color-scheme:dark}
-    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.45 Barlow,sans-serif}
-    [hidden]{display:none!important}.big,h1,h2,.tile b{font-family:'Big Shoulders Display',Impact,sans-serif;line-height:1}
-    #home{max-width:520px;margin:auto;padding:20px 16px}h1{font-size:88px;margin:8px 0;transform:skewX(-8deg)}
-    .tile{display:block;width:100%;text-align:left;border:0;border-radius:6px 28px;padding:22px;margin:12px 0;color:#17181b;font:600 16px Barlow,sans-serif;cursor:pointer}
-    .tile b{display:block;font-size:42px}.y{background:#ffd000}.r{background:#ff6a4d}.b{background:#5ee0d0}.g{background:var(--card);color:var(--ink)}
-    #play{position:fixed;inset:0;background:#000;color:#fff;z-index:2}
-    video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scaleX(-1)}
-    .top{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));display:flex;justify-content:space-between;align-items:start}
-    #t{font-size:56px;text-shadow:0 2px 8px #000}
-    .bot{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));text-align:center}
-    #n{font-size:150px;color:#ffd000;text-shadow:0 4px 16px #000}
-    #msg{margin:0;background:#000b;padding:10px;border-radius:30px;font-weight:600}
-    #count,#lobby{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:20px;text-align:center}
-    #count{font-size:240px;color:#ffd000;text-shadow:0 0 30px #000;pointer-events:none}#lobby{background:#17181bf5;z-index:1}
-    #board{position:absolute;top:96px;right:12px;background:#000a;border-radius:8px;border-collapse:collapse}#board td{padding:3px 10px}
-    button.act,input{font:600 18px Barlow,sans-serif;border-radius:30px;padding:14px 22px;border:0;min-width:240px}
-    button.act{background:#ffd000;color:#17181b}button.x{background:#000b;color:#fff;border:0;border-radius:30px;font:600 16px Barlow,sans-serif;padding:12px 18px;position:relative;z-index:2}
-    #prog{max-width:520px;margin:auto;padding:16px}.row{display:flex;gap:8px;flex-wrap:wrap}.row button{font:600 16px Barlow,sans-serif;padding:10px 16px;border-radius:30px;border:0;background:var(--card);color:var(--ink)}.row button[aria-pressed=true]{background:#ffd000;color:#17181b}
-    .day{background:var(--card);border-radius:6px 24px;padding:4px 18px;margin:12px 0}
-    #choose{position:absolute;inset:0;background:#17181b;display:grid;place-content:center;justify-items:center;gap:12px;z-index:1;text-align:center}
-  </style>
-</head>
-<body>
-  <main id="home">
-    <h1>BITUME</h1>
-    <p>Choisis un mode. La caméra s’active et le décompte part tout seul.</p>
-    <button class="tile y" data-m="solo"><b>Combien de pompes tu sais faire ?</b>Teste-toi en 1 minute</button>
-    <button class="tile r" data-m="duel"><b>Duel</b>Toi contre un ami</button>
-    <button class="tile b" data-m="br"><b>Battle royale</b>Le dernier est éliminé</button>
-    <button class="tile g" data-m="prog"><b>Programme</b>Entraînement sans matériel</button>
-  </main>
-
-  <main id="prog" hidden>
-    <div class="row"><button data-m="home">Retour</button></div>
-    <h2>Ton programme</h2>
-    <div class="row" id="lv"></div>
-    <div id="days"></div>
-    <p>Échauffe-toi 5 minutes. Arrête en cas de douleur.</p>
-  </main>
-
-  <section id="play" hidden>
-    <video id="v" autoplay playsinline muted></video>
-    <canvas id="c"></canvas>
-    <div class="top"><button class="x" data-m="home">Quitter</button><div class="big" id="t">1:00</div></div>
-    <table id="board"></table>
-    <div id="count" class="big" aria-live="assertive"></div>
-    <div class="bot">
-      <div class="big" id="n">0</div>
-      <p id="msg" role="status"></p>
-      <p><button class="act" id="again" hidden>Rejouer</button></p>
-    </div>
-    <div id="choose" hidden>
-      <h2>Duel</h2>
-      <button class="act" id="rand">Adversaire au hasard</button>
-      <p>Contre un ami</p>
-      <input id="code" placeholder="Code de ton ami" maxlength="6" autocapitalize="characters">
-      <button class="act" id="join">Rejoindre</button>
-      <button class="act" id="make">Créer un code</button>
-    </div>
-  </section>
-
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js"></script>
-  <script>
-    const $=i=>document.getElementById(i);
-    const P={
-      Débutant:[['Haut du corps','Pompes sur les genoux 4 × 8','Pompes piquées (genoux fléchis) 3 × 6','Gainage 3 × 20 s'],['Jambes','Squats 4 × 12','Fentes 3 × 8 par jambe','Pont fessier 3 × 15'],['Dos et gainage','Superman 3 × 12','Élévations Y-T-W au sol 3 × 8','Planche latérale 3 × 15 s']],
-      Intermédiaire:[['Haut du corps','Pompes 5 × 12','Pompes piquées 4 × 8','Pompes diamant 3 × 8'],['Jambes','Squats sautés 4 × 12','Fentes sautées 3 × 10','Mollets sur une jambe 4 × 15'],['Full body','Burpees 4 × 10','Mountain climbers 4 × 30 s','Hollow hold 4 × 20 s']],
-      Avancé:[['Haut du corps','Pompes archer 5 × 8 par côté','Pompes pseudo-planche 4 × 8','Pompes explosives 4 × 8'],['Jambes','Pistol squats 4 × 5 par jambe','Pont fessier une jambe 4 × 12','Squats sautés 5 × 15'],['Full body','Burpees pompe 5 × 12','L-sit au sol 5 × 10 s','Planche 3 × 90 s']]
-    };
-
-    function prog(l){
-      $('days').innerHTML=P[l].map((d,i)=>`<div class="day"><h3>Jour ${i+1} : ${d[0]}</h3><ul>${d.slice(1).map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('');
-      [...$('lv').children].forEach(b=>b.setAttribute('aria-pressed',b.textContent===l));
+<!doctype html><html lang="fr"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bitume</title>
+<style>
+body{font-family:sans-serif;background:#17181b;color:#fff;text-align:center;margin:12px}
+input,button{font-size:18px;padding:12px;border-radius:30px;border:0;margin:4px}
+button{background:#ffd000;font-weight:bold}video{width:100%;max-height:50vh}
+#num{font-size:90px;color:#ffd000}#msg{font-size:28px}#err{color:#ff6a4d}
+</style>
+<p id="err"></p>
+<script>
+onerror=(m,s,l)=>document.getElementById('err').textContent='Erreur ligne '+l+' : '+m;
+onunhandledrejection=e=>document.getElementById('err').textContent='Erreur : '+(e.reason.message||e.reason);
+</script>
+<h1>BITUME</h1><h2 id="rec"></h2>
+<button id="solo">Combien de pompes ?</button><br>
+<button id="duel">Créer un duel</button><button id="royale">Créer une battle royale</button><br>
+<input id="code" placeholder="Code" size="6"><button id="join">Rejoindre</button>
+<p id="info"></p><button id="start" hidden>Lancer la partie</button>
+<p id="msg"></p><video id="video" playsinline muted></video><div id="num">0</div>
+<div id="board"></div>
+<details><summary>Programme sans matériel</summary>
+<p>Jour 1 : pompes 4×10, gainage 3×30 s<br>Jour 2 : squats 4×15, fentes 3×10<br>Jour 3 : burpees 4×8, superman 3×12</p></details>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const el=id=>document.getElementById(id);
+let count=0,low=false,go=0,end=0,arm=0,loading,running=false;
+let peer,links=[],players={},began=0,cuts=0;
+const best=()=>Number(localStorage.getItem('record'))||0;
+const record=()=>el('rec').textContent='Ton record : '+best();
+const show=x=>{count=x;el('num').textContent=x};
+record();
+function result(res){
+  const L=res.poseLandmarks,now=Date.now(),v=el('video');
+  if(!L||now<go||now>end)return;
+  const d=(a,b)=>Math.hypot((L[a].x-L[b].x)*v.videoWidth,(L[a].y-L[b].y)*v.videoHeight);
+  let sum=0,k=0;
+  for(const s of [0,1]){
+    if([11,13,15].some(i=>L[i+s].visibility<.3))continue;
+    arm=Math.max(arm*.999,d(11+s,13+s)+d(13+s,15+s));sum+=d(11+s,15+s);k++;
+  }
+  if(!k)return;
+  const h=sum/k/arm;
+  if(h<.65)low=true;
+  else if(h>.82&&low){low=false;show(count+1)}
+}
+function camera(){
+  if(loading)return loading;
+  loading=(async()=>{
+    el('msg').textContent='Chargement...';
+    const v=el('video');
+    v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});
+    await v.play();
+    const pose=new Pose({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/'+f});
+    pose.setOptions({modelComplexity:0});pose.onResults(result);await pose.initialize();
+    const loop=async()=>{await pose.send({image:v});requestAnimationFrame(loop)};
+    loop();el('msg').textContent='Prêt';
+  })();
+  return loading;
+}
+async function run(){
+  if(running)return;running=true;show(0);
+  await camera();
+  low=false;go=Date.now()+5000;end=go+60000;
+  const timer=setInterval(()=>{
+    const now=Date.now();
+    if(now<go)el('msg').textContent=Math.ceil((go-now)/1000);
+    else if(now<end)el('msg').textContent=Math.ceil((end-now)/1000)+' s';
+    else{
+      clearInterval(timer);running=false;el('msg').textContent='Terminé : '+count;
+      localStorage.setItem('record',Math.max(best(),count));record();
     }
-    for(const l in P){const b=document.createElement('button');b.textContent=l;b.onclick=()=>prog(l);$('lv').append(b)}
-    prog('Débutant');
-
-    let mode='home',ready=false,reps=0,down=false,live=false,running=false,api=null,room=null,me={},lastRound=0,timer,stream=null,pose=null,since=0,ticker;
-    function show(n){reps=n;$('n').textContent=n}
-    const apiP=(async()=>{try{api=window.claude?await claude.use('room'):null}catch(e){}})();
-    function stop(){clearInterval(timer);clearInterval(ticker);running=live=false;if(room){room.leave();room=null}if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('board').textContent='';$('count').textContent=''}
-    function go(m){
-      stop();mode=m;history.replaceState(null,'','#'+m);
-      $('home').hidden=m!=='home';$('prog').hidden=m!=='prog';
-      const play=['solo','duel','br'].includes(m);$('play').hidden=!play;if(!play)return;
-      show(0);$('t').textContent='1:00';$('again').hidden=true;$('msg').textContent='';friend='';
-      $('choose').hidden=m!=='duel';if(m!=='duel'){camera();if(m==='br')connect(m,'public')}
+  },200);
+}
+function draw(list){
+  list.sort((a,b)=>a.out-b.out||b.n-a.n);
+  el('board').textContent=list.map(p=>p.id+' : '+p.n+(p.out?' ✖':'')).join(' | ');
+}
+function host(royale){
+  if(peer)return;camera();
+  const code=Math.random().toString(36).slice(2,6);
+  peer=new Peer('bitume-'+code);
+  peer.on('open',()=>{el('info').textContent='Code : '+code;el('start').hidden=false});
+  peer.on('connection',link=>{
+    if(!royale&&links.length)return;
+    links.push(link);const id='Joueur '+(links.length+1);
+    link.on('data',n=>players[id]={id,n,out:players[id]?.out||false});
+  });
+  setInterval(()=>{
+    players.host={id:'Créateur',n:count,out:players.host?.out||false};
+    const list=Object.values(players),alive=list.filter(p=>!p.out);
+    if(royale&&began&&cuts<3&&Date.now()-began>[20,35,50][cuts]*1000){
+      cuts++;const min=Math.min(...alive.map(p=>p.n)),last=alive.filter(p=>p.n===min);
+      if(alive.length>2&&last.length===1)last[0].out=true;
     }
-    document.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(b)go(b.dataset.m)});
-
-    let friend='';
-    function duel(code){$('choose').hidden=true;friend=code==='public'?'':code;camera();connect('duel',code)}
-    $('rand').onclick=()=>duel('public');
-    $('make').onclick=()=>duel(Array.from({length:4},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join(''));
-    $('join').onclick=()=>{const c=$('code').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c)duel(c);else $('code').focus()};
-
-    async function connect(m,code){
-      await apiP;
-      const fail=()=>{if(mode===m){stop();$('msg').textContent='Le mode en ligne n’est pas disponible ici.'}};
-      if(!api)return fail();
-      try{
-        const r=await api.join(m+'-'+code.toLowerCase());
-        if(mode!==m)return r.leave();room=r;
-        await room.presence({n:'Joueur',r:0,out:false,ok:ready&&!!stream,start:null,ck:[]});
-        room.onPeers(onPeers);ticker=setInterval(auto,500);
-      }catch(e){fail()}
-    }
-
-    function players(){return room?room.peers().filter(p=>p.kind==='viewer'&&p.presence.n).sort((a,b)=>a.peer<b.peer?-1:1):[]}
-    function onPeers(){
-      if(!room)return;const all=room.peers();me=all.find(p=>p.sameTab)||{};
-      for(const p of all){const s=p.presence.start;if(s&&s.id>lastRound){lastRound=s.id;if(!running&&ready&&Array.isArray(s.ids)&&s.ids.includes(me.peer))run(s.ids)}}
-      board();
-    }
-
-    function auto(){
-      if(!room||running||!ready||!$('again').hidden)return;
-      const l=players().filter(p=>p.presence.ok).slice(0,mode==='duel'?2:20),ids=l.map(p=>p.peer);
-      if(l.length<2){since=0;$('msg').textContent=friend?'Code '+friend+' : donne-le à ton ami. En attente…':mode==='br'?players().length+' connecté(s). Il faut 2 joueurs.':'En attente d’un autre joueur…';return}
-      if(mode==='br'){if(!since)since={t:Date.now()};const w=Math.ceil(30-(Date.now()-since.t)/1000);if(w>0){$('msg').textContent=l.length+' joueurs prêts sur '+players().length+'. Départ dans '+w+' s';return}}
-      if(l[0].sameTab){const id=Date.now();lastRound=id;room.presence({start:{id,ids}});run(ids)}
-    }
-
-    function board(ids){
-      const l=players().filter(p=>!ids||ids.includes(p.peer)).sort((a,b)=>(!!a.presence.out-!!b.presence.out)||(b.presence.r-a.presence.r));
-      $('board').textContent='';
-      if(mode==='br')$('board').insertRow().insertCell().textContent='👥 '+players().length+' connectés';
-      l.forEach((p,i)=>{
-        if(i>=8&&!p.sameTab)return;
-        const tr=$('board').insertRow();
+    links.forEach(l=>l.open&&l.send({list}));draw([...list]);
+  },500);
+}
+el('solo').onclick=run;
+el('duel').onclick=()=>host(false);
+el('royale').onclick=()=>host(true);
+el('join').onclick=()=>{
+  const code=el('code').value.trim().toLowerCase();
+  if(peer||!code)return;camera();
+  peer=new Peer();
+  peer.on('error',()=>el('info').textContent='Code introuvable, recharge la page');
+  peer.on('open',()=>{
+    const link=peer.connect('bitume-'+code);
+    link.on('open',()=>{el('info').textContent='Connecté, attends le départ';setInterval(()=>link.send(count),500)});
+    link.on('data',d=>d.go?run():draw(d.list));
+  });
+};
+el('start').onclick=()=>{
+  if(!links.length){el('info').textContent+=' (attends un joueur)';return}
+  began=Date.now();cuts=0;
+  Object.values(players).forEach(p=>p.out=false);
+  links.forEach(l=>l.send({go:1}));run();
+};
+  </script>
